@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<!--
+  Elbow Room: dimensiona lo storage di backup a partire da dati da proteggere,
+  variazione giornaliera o oraria, alternanza di full e incrementali e retention (semplice o GFS).
+
+  Copyright (C) 2026 The Elbow Room authors
+  SPDX-License-Identifier: GPL-3.0-or-later
+
+  This program is free software: you can redistribute it and/or modify it under the terms of the
+  GNU General Public License as published by the Free Software Foundation, either version 3 of the
+  License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+  even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+  General Public License for more details. You should have received a copy of the GNU General
+  Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elbow Room · Calcolatore storage di backup</title>
+<meta name="description" content="Elbow Room dimensiona lo storage di backup: dati da proteggere, variazione al giorno o all'ora, full e incrementali, retention semplice o GFS. La capacità consigliata si aggiorna mentre scrivi.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20128%20128'%3E%3Crect%20width%3D'128'%20height%3D'128'%20rx%3D'28'%20fill%3D'%230b1433'%2F%3E%3Cline%20x1%3D'22'%20y1%3D'34'%20x2%3D'106'%20y2%3D'34'%20stroke%3D'%23f7e463'%20stroke-width%3D'5'%20stroke-linecap%3D'round'%20stroke-dasharray%3D'9%208'%2F%3E%3Cg%20stroke%3D'%230b1433'%20stroke-width%3D'2'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M22%20104V92L58%2070H106V104Z'%20fill%3D'%233aaeb3'%2F%3E%3Cpath%20d%3D'M22%2092L58%2070H106V57H58L22%2086Z'%20fill%3D'%237f8cf5'%2F%3E%3Cpath%20d%3D'M58%2057L106%2046V57Z'%20fill%3D'%23e8452c'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--bg2:#0f1a3f;--panel:#15214f;--field:#0b1433;--ink:#f1f3fb;--ink2:#aab3d8;--line:rgba(255,255,255,.13);--edge:rgba(255,255,255,.26);--axis:rgba(255,255,255,.34);--acc:#f7e463;--navy:#0b1433;--full:#3aaeb3;--inc:#7f8cf5;--gfs:#e8452c;--mar:#3a4573;--mute:#4b5896}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+b{font-weight:700}
+h1,h2,h3,legend,summary,.hero,.fig b,.tagline{font-family:"Red Hat Display",system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;font-weight:800;margin:0 0 10px;letter-spacing:-.01em}
+h2{font-size:clamp(22px,2.5vw,30px);line-height:1.15;font-weight:800;margin:0 0 8px}
+h3{font-size:17px;font-weight:600;margin:0 0 8px}
+p{margin:0 0 10px}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{padding-bottom:14px}
+.lede{color:var(--ink2);max-width:64ch;font-size:17px;margin:0}
+.tagline{color:var(--acc);font-size:clamp(19px,2.3vw,25px);font-weight:600;line-height:1.25;margin:0 0 14px}
+.calc{padding-top:14px}
+.calc>.wrap{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:"f r" "f c";column-gap:clamp(24px,3.5vw,56px);align-items:start}
+#f{grid-area:f}.cmpS{grid-area:c;padding-top:40px}
+@media(max-width:960px){.calc>.wrap{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"r" "f" "c";row-gap:28px}.cmpS{padding-top:12px}}
+
+form{background:var(--panel);border-radius:16px;padding:16px clamp(16px,2vw,24px) 0}
+.note{font-size:13px;color:var(--ink2);margin:0}
+fieldset{border:0;margin:0;padding:14px 0 16px;min-inline-size:0}
+fieldset+fieldset{border-top:1px solid var(--line)}
+legend{padding:0;font-size:18px;font-weight:600}
+label,.lbl{display:block;font-size:14px;color:var(--ink2);margin:10px 0 4px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--edge);border-radius:8px;min-height:44px;padding:8px 10px;width:100%}
+input:hover,select:hover{border-color:rgba(255,255,255,.45)}
+input[aria-invalid=true]{border-color:var(--gfs);box-shadow:inset 0 0 0 1px var(--gfs)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.r2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end}
+.r3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.2fr);gap:8px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end}
+.hint{font-size:14px;color:var(--ink2);margin:10px 0 0}
+.hint b{color:var(--ink)}
+button{font:inherit;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--edge);background:transparent;color:var(--ink);font-size:15px}
+.chip:hover{border-color:var(--acc)}
+.chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--navy);font-weight:700}
+.seg{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--field);border-radius:10px;padding:4px;margin-top:10px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;pointer-events:none}
+.seg label{margin:0;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:7px;color:var(--ink);font-size:15px;cursor:pointer}
+.seg input:checked+label{background:var(--acc);color:var(--navy);font-weight:700}
+.seg input:focus-visible+label{outline:3px solid var(--acc);outline-offset:2px}
+.btns{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:14px 0 16px;border-top:1px solid var(--line)}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--edge);background:transparent;color:var(--ink);font-size:15px}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--navy);font-weight:700}
+.flash{font-size:14px;color:var(--ink2)}
+#copyBox{min-height:140px;font-size:14px;margin-top:4px}
+.mini{display:none}
+@media(max-width:960px){.mini{display:flex;position:sticky;bottom:0;justify-content:space-between;align-items:baseline;gap:12px;margin:0 calc(-1*clamp(16px,2vw,24px));padding:12px clamp(16px,2vw,24px);background:var(--navy);border-top:1px solid var(--line);border-radius:0 0 16px 16px}.mini b{font-family:"Red Hat Display",system-ui,sans-serif;font-size:22px;color:var(--acc)}}
+
+.res{grid-area:r;padding-top:6px;transition:opacity .2s}
+.res.dim{opacity:.45}
+.lab{font-family:inherit;font-size:16px;font-weight:500;color:var(--ink2);margin:0}
+.hero{font-size:clamp(56px,8.6vw,104px);line-height:.95;font-weight:800;color:var(--acc);margin:6px 0 14px;letter-spacing:-.02em}
+.sub{color:var(--ink2);max-width:66ch}
+.sub b{color:var(--ink)}
+.warn{max-width:66ch;margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--gfs);border-radius:4px;background:rgba(232,69,44,.16);font-size:14px}
+.warn:empty{display:none}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 24px;margin:22px 0 24px;padding:16px 0;border-block:1px solid var(--line)}
+@media(max-width:560px){.figs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.figs .fig:last-child{grid-column:1/-1}}
+.fig span{display:block;font-size:14px;color:var(--ink2)}
+.fig b{display:block;font-size:clamp(26px,2.8vw,34px);font-weight:600;line-height:1.15;margin:2px 0}
+.segbar{display:flex;gap:2px;height:28px;margin:6px 0 10px}
+.segbar div{min-width:3px;display:flex;align-items:center;border-radius:4px;color:var(--navy);font-size:13px;font-weight:700;white-space:nowrap;outline-offset:2px}
+.segbar span{margin-left:8px}
+.segbar .mar{color:var(--ink)}
+.lg{display:flex;flex-wrap:wrap;gap:4px 18px;list-style:none;margin:0;padding:0;font-size:14px;color:var(--ink2)}
+.lg li{display:flex;align-items:center;gap:7px}
+.lg i{display:inline-block;width:12px;height:12px;border-radius:3px}
+.lg i.dash{width:20px;height:0;border-radius:0;border-top:2px dashed var(--ink2)}
+.sw-full{background:var(--full)}.sw-inc{background:var(--inc)}.sw-gfs{background:var(--gfs)}.sw-mar{background:var(--mar)}
+figure{margin:0}
+.chart{margin-top:28px}
+.chart figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 18px;margin-bottom:6px}
+.chart h3{margin:0}
+.plot{position:relative}
+.plot svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
+.plot svg:focus-visible{outline-offset:6px}
+.grid{stroke:var(--line);stroke-width:1}
+.base,.tk{stroke:var(--axis);stroke-width:1}
+.yt,.xt{fill:var(--ink2);font-size:13px;font-variant-numeric:tabular-nums}
+.ref{stroke:var(--ink2);stroke-width:1.5;stroke-dasharray:6 4}
+.reft{fill:var(--ink);font-size:13px}
+.xh{stroke:var(--ink);stroke-width:1;opacity:.55}
+.method ul{padding-left:20px;margin:8px 0 14px;max-width:80ch;color:var(--ink2)}
+.method li{margin:8px 0}
+.method li b{color:var(--ink)}
+.method p{color:var(--ink2);max-width:80ch}
+.tip{position:absolute;top:0;left:0;pointer-events:none;background:#060c24;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;min-width:190px;box-shadow:0 10px 28px rgba(0,0,0,.45);z-index:2}
+.tip h4{margin:0 0 6px;font-size:13px;font-weight:500;color:var(--ink2)}
+.tip p{display:flex;align-items:center;gap:8px;margin:3px 0;color:var(--ink2)}
+.tip p b{color:var(--ink);font-variant-numeric:tabular-nums;min-width:66px}
+.tip i{display:inline-block;width:14px;border-top:2px solid}
+.tip .tt b{font-size:15px}
+
+.b2{background:var(--bg2)}
+.cmp{margin-top:18px;border-top:1px solid var(--line)}
+.cr{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.cr .n b{display:block;font-weight:600}
+.cr .n span{display:block;font-size:13px;color:var(--ink2)}
+.cr .t{display:flex;align-items:center;gap:10px}
+.cr .t i{display:block;flex:none;height:20px;width:calc((100% - 7em)*var(--p));min-width:3px;border-radius:0 4px 4px 0;background:var(--mute)}
+.cr.cur .t i{background:var(--acc)}
+.cr .t em{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:560px){.cr{grid-template-columns:minmax(0,1fr);gap:6px}}
+.tipbox{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;background:var(--panel);border-radius:14px;padding:16px 18px;margin-top:22px}
+.tipbox p{flex:1 1 320px;margin:0;max-width:78ch}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,4vw,64px);align-items:start}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th{font-weight:500;color:var(--ink2);font-size:13px;vertical-align:bottom;white-space:normal}
+th:first-child,td:first-child{text-align:left;white-space:normal;padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+tr.tot td{font-weight:700}
+tr.cap td{color:var(--acc);font-weight:700;border-bottom:0}
+@media(max-width:600px){table{font-size:13px}}
+details{margin-top:clamp(28px,4vw,48px);border-top:1px solid var(--line);padding-top:6px}
+summary{cursor:pointer;font-weight:600;font-size:20px;min-height:44px;display:flex;align-items:center}
+@media(prefers-reduced-motion:reduce){.res{transition:none}}
+@media print{:root{--bg:#fff;--bg2:#fff;--panel:#f2f3f7;--field:#fff;--ink:#111;--ink2:#444;--line:#ccc;--edge:#bbb;--axis:#888;--acc:#111;--navy:#111;--mute:#b9bfd6;--mar:#d5d8e3}body{font-size:12px}.btns,.chips,.mini,.tipbox,.seg,.tip{display:none!important}.calc>.wrap{grid-template-columns:minmax(0,1fr);grid-template-areas:"r" "f" "c";row-gap:28px}.segbar div,.segbar .mar{color:#111}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1 lang="en">Elbow Room</h1>
+<p class="tagline" lang="en">Room for every backup, and then some.</p>
+<p class="lede">Il calcolatore che dimensiona lo storage di backup. Imposta i dati da proteggere, quanto cambiano, l'alternanza di full e incrementali e la retention: la capacità necessaria si aggiorna mentre scrivi.</p>
+</div></header>
+
+<main class="band calc"><div class="wrap">
+<!-- [html-validate-disable-next wcag/h32: il modulo calcola mentre si scrive e non invia dati] -->
+<form id="f" novalidate autocomplete="off">
+<p class="note">Valori di esempio: sostituiscili con i tuoi.</p>
+
+<fieldset>
+<legend>Dati da proteggere</legend>
+<label for="full">Dimensione di un backup full</label>
+<div class="r2"><input id="full" type="number" inputmode="decimal" min="0" step="any" value="2"><select id="fullU" aria-label="Unità della dimensione"><option>GB</option><option selected>TB</option></select></div>
+<label for="growth">Crescita annua dei dati (%)</label>
+<input id="growth" type="number" inputmode="decimal" min="-90" max="1000" step="any" value="0">
+<div id="horBox" hidden><label for="hor">Dimensiona per i prossimi (anni)</label><input id="hor" type="number" inputmode="numeric" min="1" max="50" step="1" value="3">
+<p class="hint">I dati crescono per questi anni: la capacità basta per conservare l'intera retention con i dati raggiunti alla fine.</p></div>
+</fieldset>
+
+<fieldset>
+<legend>Variazione dei dati</legend>
+<label for="chg">Dati che cambiano</label>
+<div class="r3"><input id="chg" type="number" inputmode="decimal" min="0" step="any" value="3"><select id="chgU" aria-label="Unità della variazione"><option value="%">%</option><option>GB</option><option>TB</option></select><select id="chgP" aria-label="Periodo della variazione"><option value="day">al giorno</option><option value="hour">all'ora</option></select></div>
+<div id="hoursBox" hidden><label for="hours">Ore operative al giorno</label><input id="hours" type="number" inputmode="numeric" min="1" max="24" step="1" value="24"></div>
+<p class="hint" id="chgHint"></p>
+</fieldset>
+
+<fieldset>
+<legend>Policy di backup</legend>
+<label for="fullEvery">Backup full</label>
+<select id="fullEvery">
+<option value="1">Ogni giorno</option>
+<option value="7" selected>Ogni settimana</option>
+<option value="14">Ogni 2 settimane</option>
+<option value="month">Ogni mese (prima settimana)</option>
+<option value="custom">Ogni N giorni</option>
+<option value="forever">Solo il primo (incrementale perpetuo)</option>
+</select>
+<div id="fullNBox" hidden><label for="fullN">Giorni tra una full e la successiva</label><input id="fullN" type="number" inputmode="numeric" min="1" max="3650" step="1" value="10"></div>
+<label for="inc">Backup incrementali</label>
+<select id="inc">
+<option value="none">Nessuno</option>
+<option value="24" selected>Ogni giorno</option>
+<option value="12">Ogni 12 ore</option>
+<option value="6">Ogni 6 ore</option>
+<option value="4">Ogni 4 ore</option>
+<option value="2">Ogni 2 ore</option>
+<option value="1">Ogni ora</option>
+<option value="0.5">Ogni 30 minuti</option>
+<option value="0.25">Ogni 15 minuti</option>
+</select>
+<p class="hint" id="polHint"></p>
+</fieldset>
+
+<fieldset>
+<legend>Retention</legend>
+<div class="seg" role="radiogroup" aria-label="Tipo di retention">
+<input type="radio" name="rm" id="rmS" checked><label for="rmS">Semplice</label>
+<input type="radio" name="rm" id="rmG"><label for="rmG">GFS</label>
+</div>
+<div id="simBox">
+<label for="ret">Conserva tutti i backup per</label>
+<div class="r2"><input id="ret" type="number" inputmode="decimal" min="1" step="any" value="6"><select id="retU" aria-label="Unità della retention"><option value="d">giorni</option><option value="w">settimane</option><option value="m" selected>mesi</option><option value="y">anni</option></select></div>
+<div class="chips" id="chips">
+<button type="button" class="chip" data-v="30" data-u="d">30 giorni</button>
+<button type="button" class="chip" data-v="6" data-u="m">6 mesi</button>
+<button type="button" class="chip" data-v="1" data-u="y">1 anno</button>
+<button type="button" class="chip" data-v="6" data-u="y">6 anni</button>
+<button type="button" class="chip" data-v="15" data-u="y">15 anni</button>
+</div>
+</div>
+<div id="gfsBox" hidden>
+<label for="gS">Tutti i punti di ripristino per (giorni)</label>
+<input id="gS" type="number" inputmode="numeric" min="1" max="18250" step="1" value="30">
+<div class="g3">
+<div><label for="gW">Full settimanali</label><input id="gW" type="number" inputmode="numeric" min="0" max="2600" step="1" value="8"></div>
+<div><label for="gM">Full mensili</label><input id="gM" type="number" inputmode="numeric" min="0" max="600" step="1" value="12"></div>
+<div><label for="gY">Full annuali</label><input id="gY" type="number" inputmode="numeric" min="0" max="50" step="1" value="6"></div>
+</div>
+</div>
+<p class="hint" id="retHint"></p>
+</fieldset>
+
+<fieldset>
+<legend>Efficienza e margine</legend>
+<div class="r2">
+<div><label for="red">Riduzione dati (x:1)</label><input id="red" type="number" inputmode="decimal" min="1" max="1000" step="0.1" value="1"></div>
+<div><label for="margin">Margine di sicurezza (%)</label><input id="margin" type="number" inputmode="decimal" min="0" max="1000" step="1" value="20"></div>
+</div>
+<p class="hint">Riduzione: 1 = nessuna, 2 = i backup occupano metà dei dati (compressione e deduplica). Margine: spazio libero oltre il picco di occupazione.</p>
+</fieldset>
+
+<div class="btns">
+<button type="button" class="btn pri" id="copy">Copia riepilogo</button>
+<button type="button" class="btn" id="print" hidden>Stampa</button>
+<button type="button" class="btn" id="reset">Ripristina esempio</button>
+<span class="flash" id="flash" role="status"></span>
+<textarea id="copyBox" readonly hidden aria-label="Riepilogo da copiare"></textarea>
+</div>
+<div class="mini" aria-hidden="true"><span>Capacità consigliata</span><b id="miniV">—</b></div>
+</form>
+
+<section class="res" id="res" aria-labelledby="resH">
+<h2 class="lab" id="resH">Capacità consigliata</h2>
+<p class="hero" id="hero">—</p>
+<p class="sub" id="heroSub"></p>
+<p class="warn" id="warn" role="status"></p>
+<div class="figs">
+<div class="fig"><span>Punti di ripristino</span><b id="fPts">—</b><span id="fPtsS"></span></div>
+<div class="fig"><span>Scritti in media al giorno</span><b id="fWr">—</b><span id="fWrS"></span></div>
+<div class="fig"><span>Rispetto ai dati protetti</span><b id="fRat">—</b><span>capacità consigliata ÷ dati di oggi</span></div>
+</div>
+<h3>Composizione della capacità</h3>
+<div class="segbar" id="segbar"></div>
+<ul class="lg">
+<li id="lgF"><i class="sw-full"></i>Backup full</li>
+<li id="lgI"><i class="sw-inc"></i>Incrementali</li>
+<li id="lgG"><i class="sw-gfs"></i>Full GFS</li>
+<li id="lgM"><i class="sw-mar"></i>Margine</li>
+</ul>
+<figure class="chart">
+<figcaption><h3>Occupazione nel tempo</h3>
+<ul class="lg">
+<li><i class="sw-full"></i>Backup full</li>
+<li><i class="sw-inc"></i>Incrementali</li>
+<li id="clG"><i class="sw-gfs"></i>Full GFS</li>
+<li><i class="dash"></i>Capacità consigliata</li>
+</ul></figcaption>
+<div class="plot" id="plot"><svg id="tl" tabindex="0" role="img" aria-label="Occupazione dello storage nel tempo"></svg><div class="tip" id="tip" hidden></div></div>
+</figure>
+</section>
+
+<section class="cmpS" aria-labelledby="cmpH">
+<h2 id="cmpH">Spazio necessario al variare della retention</h2>
+<p class="sub" id="cmpSub">Stessi dati, variazione e policy; con retention semplice ogni punto di ripristino resta per tutto il periodo.</p>
+<div class="cmp" id="cmp"></div>
+<div class="tipbox" id="gfsTip" hidden><p id="gfsTipT"></p><button type="button" class="btn pri" id="gfsApply">Applica GFS</button></div>
+</section>
+</div></main>
+
+<section class="band b2"><div class="wrap two">
+<div>
+<h2 id="planH">Occupazione nel tempo</h2>
+<p class="sub" id="planSub"></p>
+<div class="scroll"><table id="plan"></table></div>
+</div>
+<div>
+<h2>Dettaglio al momento del picco</h2>
+<p class="sub" id="detSub"></p>
+<div class="scroll"><table id="det"></table></div>
+</div>
+</div>
+<div class="wrap"><details class="method">
+<summary>Come viene calcolato</summary>
+<ul>
+<li><b>Simulazione giorno per giorno.</b> Ogni giorno vengono scritti i backup previsti dalla policy: una full (pari ai dati protetti) nei giorni di full e gli incrementali negli altri. Ogni incrementale contiene i dati cambiati dal backup precedente.</li>
+<li><b>Catene full + incrementali.</b> Un incrementale si ripristina solo insieme alla sua full, quindi una catena viene cancellata quando anche il suo ultimo punto esce dalla retention. Per questo sullo storage resta fino a una catena in più della retention.</li>
+<li><b>Picco.</b> È il momento in cui il nuovo backup è già scritto e quello scaduto non è ancora stato cancellato, come avviene nei software di backup. Con full mensili o GFS la simulazione prosegue per un intero ciclo del calendario, finché settimane, mesi e anni tornano allineati, così il picco comprende la combinazione peggiore.</li>
+<li><b>Incrementale perpetuo.</b> L'incrementale più vecchio viene fuso nella full (merge): restano una full, che corrisponde al punto di ripristino più vecchio, e gli incrementali successivi.</li>
+<li><b>GFS.</b> Le full settimanali, mensili (prima settimana del mese) e annuali (prima settimana dell'anno) restano per il periodo indicato, senza i loro incrementali. Se la policy non prevede una full in quel giorno, ne viene creata una che occupa lo spazio di una full; con l'incrementale perpetuo la catena prosegue con il merge.</li>
+<li><b>Variazione oraria.</b> Variazione giornaliera = variazione oraria × ore operative. Si assume che ore diverse modifichino dati diversi: per gli incrementali giornalieri è una stima prudente, perché spesso gli stessi blocchi cambiano più volte. Al contrario, se indichi la variazione al giorno e fai più incrementali al giorno, ognuno vale la variazione giornaliera divisa per il numero di incrementali: se gli stessi blocchi cambiano più volte nella giornata, la somma reale sarà più alta.</li>
+<li><b>Riduzione dati.</b> Tutto lo spazio viene diviso per il rapporto indicato (compressione e deduplica). Il calcolo non considera il block cloning (ReFS, XFS) né la deduplica globale delle appliance, che possono ridurre molto lo spazio delle full.</li>
+<li><b>Crescita.</b> Composta annua, applicata sia alle full sia alla variazione per gli anni indicati. Dopo, la simulazione tiene fermi i dati e prosegue finché la retention si riempie e il calendario completa il suo ciclo: la capacità basta per conservare tutti i punti con i dati raggiunti alla fine del periodo.</li>
+<li><b>Unità.</b> 1 TB = 1.000 GB, come nei datasheet degli storage; un mese vale 30,4 giorni e un anno 365. La capacità è netta: per i dischi aggiungi l'overhead di RAID o erasure coding e del file system.</li>
+</ul>
+<p>In forma semplice: spazio ≈ (numero di full × dimensione della full + numero di incrementali × dimensione dell'incrementale) ÷ riduzione × (1 + margine).</p>
+</details></div>
+</section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+
+/*ENGINE-START*/
+const YEAR = 365, MONTH = 365 / 12;
+
+// Simulazione giornaliera dell'occupazione. Restituisce l'occupazione "pre-pulizia" di ogni giorno
+// (nuovo backup già scritto, punti scaduti non ancora cancellati) e il picco.
+function simulate(P) {
+  const gfs = P.ret.mode === 'gfs';
+  const Rs = Math.max(1, Math.round(gfs ? P.ret.short : P.ret.days));
+  const kW = gfs ? Math.round(P.ret.w) * 7 : 0;
+  const kM = gfs ? Math.round(P.ret.m * 365 / 12) : 0;
+  const kY = gfs ? Math.round(P.ret.y * YEAR) : 0;
+  const total = Math.max(Rs, kW, kM, kY);
+  const fm = P.full.mode, fn = Math.max(1, P.full.n || 1);
+  const chain = fm === 'month' ? 35 : fm === 'days' ? fn : 7;
+  const settle = total + 2 * Math.max(chain, 7) + 8;
+  // Con la crescita i dati aumentano per gli anni indicati (G giorni), poi restano fermi.
+  const G = P.g ? Math.max(0, Math.round((P.horizon || 0) * YEAR)) : 0;
+  // Durata della simulazione (almeno un anno, per la media dei dati scritti): fine della crescita,
+  // arrivo a regime e poi un intero periodo del calendario delle full (settimane, mesi e anni tornano
+  // allineati ogni 7 anni), così il picco comprende la combinazione peggiore, con o senza crescita.
+  const gcd = (x, y) => y ? gcd(y, x % y) : x;
+  let cyc = fm === 'month' || kM > 0 || kY > 0 ? 7 * YEAR : kW > 0 ? 7 : 1;
+  if (fm === 'days') cyc = cyc / gcd(cyc, fn) * fn;
+  const N = Math.max(YEAR, G + settle + (cyc > 1 ? Math.min(cyc, 28 * YEAR) : 0));
+  const mDay = new Uint8Array(N), yDay = new Uint8Array(N);
+  for (let i = 0; ; i++) { const d = 7 * Math.ceil(Math.ceil(i * 365 / 12) / 7); if (d >= N) break; mDay[d] = 1; }
+  for (let i = 0; ; i++) { const d = 7 * Math.ceil(i * YEAR / 7); if (d >= N) break; yDay[d] = 1; }
+  const r = P.runs, rho = P.rho;
+  const keep = new Float64Array(N), isF = new Uint8Array(N), S = new Float64Array(N);
+  const fG = new Float64Array(N), iG = new Float64Array(N), iN = new Float64Array(N);
+  let xF = false; // la GFS aggiunge full in giorni senza full in programma
+  for (let d = 0; d < N; d++) {
+    const reg = fm === 'days' ? d % fn === 0 : fm === 'month' ? mDay[d] === 1 : d === 0;
+    let k = 0;
+    if (gfs) {
+      if (kW && d % 7 === 0) k = kW;
+      if (kM && mDay[d]) k = Math.max(k, kM);
+      if (kY && yDay[d]) k = Math.max(k, kY);
+    }
+    keep[d] = k;
+    if (k > 0 && !reg) xF = true;
+    isF[d] = reg || k > 0 ? 1 : 0;
+    S[d] = P.S0 * Math.pow(1 + P.g, Math.min(d, G) / YEAR);
+    const per = r > 0 ? Math.min(S[d], P.cDay * S[d] / r) : 0;
+    const n = isF[d] ? Math.max(0, r - 1) : r;
+    fG[d] = isF[d] ? S[d] / rho : 0;
+    iG[d] = n * per / rho;
+    iN[d] = n;
+  }
+  const PF = new Float64Array(N + 1), PI = new Float64Array(N + 1), CF = new Float64Array(N + 1), CI = new Float64Array(N + 1);
+  for (let d = 0; d < N; d++) { PF[d + 1] = PF[d] + fG[d]; PI[d + 1] = PI[d] + iG[d]; CF[d + 1] = CF[d] + isF[d]; CI[d + 1] = CI[d] + iN[d]; }
+  const lastF = new Int32Array(N), nextF = new Int32Array(N + 1);
+  for (let d = 0, l = 0; d < N; d++) { if (isF[d]) l = d; lastF[d] = l; }
+  nextF[N] = N;
+  for (let d = N - 1; d >= 0; d--) nextF[d] = isF[d] ? d : nextF[d + 1];
+  const pre = new Float64Array(N), preF = new Float64Array(N), preI = new Float64Array(N), preG = new Float64Array(N);
+  // Archivio delle full GFS uscite dalla catena: un gruppo per durata di conservazione. In ogni gruppo
+  // le full scadono nell'ordine in cui sono entrate, così somma, numero e full più vecchia costano poco.
+  const groups = new Map();
+  let a = { f: 0, i: 0, g: 0, nf: 0, ni: 0, ng: 0, old: 0 }, oPrev = 0, peak = null;
+  for (let t = 0; t < N; t++) {
+    preF[t] = a.f + fG[t]; preI[t] = a.i + iG[t]; preG[t] = a.g;
+    pre[t] = preF[t] + preI[t] + preG[t];
+    if (!peak || pre[t] > peak.tot * (1 + 1e-12)) peak = { t, tot: pre[t], f: preF[t], i: preI[t], g: preG[t], nf: a.nf + isF[t], ni: a.ni + iN[t], ng: a.ng, age: t - a.old };
+    // pulizia a fine giornata: si tiene la catena che contiene il punto più vecchio ancora in retention
+    const w = t - Rs + 1;
+    let o = 0, merged = false;
+    if (w > 0) {
+      let p = r > 0 ? w : nextF[w];
+      if (p > t) p = lastF[t];
+      if (fm === 'forever') { o = p; merged = !isF[p]; } else o = lastF[p];
+    }
+    for (let k = oPrev; k < o; k++) if (keep[k] > 0) {
+      let q = groups.get(keep[k]);
+      if (!q) groups.set(keep[k], q = { keep: keep[k], day: [], sum: [0], head: 0 });
+      q.day.push(k);
+      q.sum.push(q.sum[q.sum.length - 1] + fG[k]);
+    }
+    if (o > oPrev) oPrev = o;
+    let gs = 0, ng = 0, old = o;
+    for (const q of groups.values()) {
+      while (q.head < q.day.length && t - q.day[q.head] >= q.keep) q.head++;
+      const n = q.day.length;
+      gs += q.sum[n] - q.sum[q.head];
+      ng += n - q.head;
+      if (q.head < n && q.day[q.head] < old) old = q.day[q.head];
+    }
+    // con il merge la full sintetica è il primo punto del giorno o: prende il posto del suo primo incrementale
+    const mI = merged ? iG[o] / iN[o] : 0;
+    a = {
+      f: PF[t + 1] - PF[o] + (merged ? S[o] / rho : 0), i: PI[t + 1] - PI[o] - mI, g: gs,
+      nf: CF[t + 1] - CF[o] + (merged ? 1 : 0), ni: CI[t + 1] - CI[o] - (merged ? 1 : 0), ng, old
+    };
+  }
+  // giorni da mostrare: fino a regime, dopo la fine della crescita, e oltre il picco
+  const D = Math.min(N, Math.max(G + settle, peak.t + Math.max(chain, 7) + 1));
+  return { N, D, G, total, peak, pre, preF, preI, preG, S, fG, iG, isF, xF };
+}
+/*ENGINE-END*/
+
+/*FORMAT-START*/
+// Numeri all'italiana, con il punto delle migliaia anche a quattro cifre (1.883 come 18.250).
+const fmt = (v, lo, hi) => v.toLocaleString('it-IT', { minimumFractionDigits: lo, maximumFractionDigits: hi, useGrouping: 'always' });
+const nf = (v, d = 0) => fmt(v, d, d);
+const int = v => nf(Math.round(v));
+const dec = v => fmt(v, 0, 4);
+const pct = x => fmt(x * 100, 0, 1) + '%';
+const plur = (n, one, many) => `${int(n)} ${n === 1 ? one : many}`;
+// articolo davanti a una percentuale: "il 20%", "l'8%", "lo 0,5%"; con di: "del 20%", "dell'8%", "dello 0,5%"
+function artPct(x, di) {
+  const i = Math.floor(Math.round(Math.abs(x) * 1000) / 10);
+  const k = i === 0 ? 2 : i === 1 || i === 8 || i === 11 || (i >= 80 && i < 90) || (i >= 800 && i < 900) ? 1 : 0;
+  return (di ? ['del ', "dell'", 'dello '] : ['il ', "l'", 'lo '])[k] + pct(x);
+}
+function size(gb) {
+  if (!(gb > 0)) return '0 GB';
+  const [v, u] = gb >= 999500 ? [gb / 1e6, 'PB'] : gb >= 999.5 ? [gb / 1000, 'TB'] : [gb, 'GB'];
+  return nf(v, v >= 99.95 ? 0 : v >= 9.995 ? 1 : 2) + ' ' + u;
+}
+function fmtDur(days) {
+  if (days >= YEAR - 3) { const y = Math.round(days / YEAR * 10) / 10; return `${nf(y, y % 1 ? 1 : 0)} ${y === 1 ? 'anno' : 'anni'}`; }
+  if (days >= 56) { const m = Math.round(days / MONTH * 10) / 10; return `${nf(m, m % 1 ? 1 : 0)} ${m === 1 ? 'mese' : 'mesi'}`; }
+  return `${days} ${days === 1 ? 'giorno' : 'giorni'}`;
+}
+const dayLabel = d => `giorno ${int(d + 1)}` + (d >= 2 * YEAR ? ` · anno ${Math.floor(d / YEAR) + 1}` : d >= 60 ? ` · mese ${Math.floor(d / MONTH) + 1}` : '');
+/*FORMAT-END*/
+const toDays = (v, u) => Math.min(18250, Math.max(1, Math.round(u === 'y' ? v * YEAR : u === 'm' ? v * 365 / 12 : u === 'w' ? v * 7 : v)));
+// limiti della retention semplice in ogni unità: da 1 giorno a 50 anni
+const RET_LIM = { d: [1, 18250], w: [1 / 7, 18250 / 7], m: [12 / 365, 600], y: [1 / 365, 50] };
+// Legge un campo numerico. need: 0 = campo non usato, 1 = facoltativo (vuoto vale def), 2 = necessario.
+// Campi necessari vuoti, testo che non è un numero e valori fuori dai limiti finiscono in issues.
+let issues = [];
+function num(id, def, lo, hi, need = 1) {
+  const e = $(id), v = parseFloat(e.value);
+  if (!isFinite(v)) {
+    if (need && e.validity.badInput) issues.push({ id, bad: true });
+    else if (need === 2) issues.push({ id });
+    return def;
+  }
+  const c = Math.min(hi, Math.max(lo, v));
+  if (need && c !== v) issues.push({ id, used: c });
+  return c;
+}
+function niceStep(max, n) {
+  const raw = max / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+
+// I campi si leggono nell'ordine del modulo, così il primo campo da sistemare è anche il primo segnalato.
+function read() {
+  issues = [];
+  const S0 = num('full', 0, 0, 1e9, 2) * ($('fullU').value === 'TB' ? 1000 : 1);
+  const g = num('growth', 0, -90, 1000) / 100;
+  const horizon = Math.round(num('hor', 3, 1, 50, g ? 2 : 0));
+  const cu = $('chgU').value, cv = num('chg', 0, 0, 1e9), hourly = $('chgP').value === 'hour';
+  const iv = $('inc').value, incH = iv === 'none' ? 0 : +iv, useH = hourly || (incH > 0 && incH < 24);
+  const H = Math.round(num('hours', 24, 1, 24, useH ? 2 : 0));
+  const runs = incH === 0 ? 0 : incH >= 24 ? 1 : Math.ceil(H / incH);
+  const per = cu === '%' ? cv / 100 : S0 > 0 ? cv * (cu === 'TB' ? 1000 : 1) / S0 : 0;
+  const fe = $('fullEvery').value;
+  const full = fe === 'forever' || fe === 'month' ? { mode: fe } : { mode: 'days', n: fe === 'custom' ? Math.round(num('fullN', 10, 1, 3650, 2)) : +fe };
+  const gfs = $('rmG').checked, ru = $('retU').value, rl = RET_LIM[ru] || RET_LIM.d;
+  const retDays = toDays(num('ret', 1, rl[0], rl[1], gfs ? 0 : 2), ru);
+  const ret = gfs
+    ? { mode: 'gfs', short: Math.round(num('gS', 30, 1, 18250, 2)), w: Math.round(num('gW', 0, 0, 2600)), m: Math.round(num('gM', 0, 0, 600)), y: Math.round(num('gY', 0, 0, 50)) }
+    : { mode: 'simple', days: retDays };
+  return { S0, g, horizon, H, incH, runs, useH, cDay: hourly ? per * H : per, chgV: cv, chgU: cu, hourly, full, fe, ret, retDays, rho: num('red', 1, 1, 1000), margin: num('margin', 0, 0, 1000) / 100, issues };
+}
+
+function syncUI(P) {
+  const gfs = P.ret.mode === 'gfs';
+  // i suggerimenti non mostrano valori ricavati da un campo necessario ancora vuoto o non valido
+  const miss = new Set(P.issues.filter(b => !('used' in b)).map(b => b.id));
+  $('hoursBox').hidden = !P.useH;
+  $('horBox').hidden = !P.g;
+  $('fullNBox').hidden = P.fe !== 'custom';
+  $('simBox').hidden = gfs;
+  $('gfsBox').hidden = !gfs;
+  for (const b of document.querySelectorAll('#chips button')) b.setAttribute('aria-pressed', String(!gfs && !miss.has('ret') && toDays(+b.dataset.v, b.dataset.u) === P.retDays));
+
+  const incs = n => n === 1 ? 'un incrementale' : `${int(n)} incrementali`;
+  const day = P.cDay * P.S0;
+  let h = `Pari a <b>${size(day)}</b> al giorno (${pct(P.cDay)} dei dati)`;
+  h += P.runs ? `: ${incs(P.runs)} al giorno da ${size(Math.min(P.S0, day / P.runs))}.` : '.';
+  if (P.runs && P.cDay / P.runs > 1) h += ' Un incrementale non può superare una full: ognuno è limitato a quella dimensione.';
+  $('chgHint').innerHTML = P.S0 > 0 && !miss.has('chg') && !miss.has('hours') ? h : '';
+
+  let ph;
+  if (P.full.mode === 'forever') ph = P.runs ? "Una sola full iniziale: l'incrementale più vecchio viene fuso nella full." : 'Senza incrementali resterebbe una sola full: scegli una frequenza per gli incrementali.';
+  else if (P.full.mode === 'month') ph = P.runs ? 'Una full nella prima settimana di ogni mese, incrementali negli altri giorni.' : 'Solo full, una nella prima settimana di ogni mese.';
+  else if (!P.runs) ph = P.full.n === 1 ? 'Solo full, una al giorno.' : `Solo full, una ogni ${int(P.full.n)} giorni.`;
+  else if (P.full.n === 1) ph = P.runs > 1 ? `Una full al giorno seguita da ${incs(P.runs - 1)}.` : 'Una full al giorno: gli incrementali giornalieri non servono.';
+  else ph = `Ogni catena dura ${int(P.full.n)} giorni: 1 full e ${plur(P.full.n * P.runs - 1, 'incrementale', 'incrementali')}.`;
+  $('polHint').textContent = miss.has('fullN') || miss.has('hours') ? '' : ph;
+
+  if (miss.has(gfs ? 'gS' : 'ret')) $('retHint').textContent = '';
+  else if (gfs) {
+    const t = Math.max(P.ret.short, P.ret.w * 7, Math.round(P.ret.m * 365 / 12), Math.round(P.ret.y * YEAR));
+    $('retHint').innerHTML = `Retention complessiva <b>${fmtDur(t)}</b>${t >= 56 ? ` (${int(t)} giorni)` : ''}. Ogni full GFS resta per il suo periodo anche dopo la cancellazione dei suoi incrementali.`;
+  } else {
+    $('retHint').innerHTML = $('retU').value === 'd' ? (P.retDays >= 56 ? `Circa <b>${fmtDur(P.retDays)}</b>.` : '') : `Pari a <b>${plur(P.retDays, 'giorno', 'giorni')}</b>.`;
+  }
+}
+
+let last = null, raf = 0, geo = null;
+const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
+
+const labelOf = id => $(id).labels[0].textContent;
+
+function render() {
+  const P = read();
+  syncUI(P);
+  save();
+  const flagged = new Set(P.issues.map(b => b.id));
+  if (!(P.S0 > 0)) flagged.add('full');
+  for (const e of fields) if (e.type === 'number') {
+    if (flagged.has(e.id)) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid');
+  }
+  const miss = P.issues.find(b => !('used' in b));
+  if (miss || !(P.S0 > 0)) {
+    clearResults(miss && miss.bad ? `Correggi il campo «${labelOf(miss.id)}»: il valore non è un numero valido.`
+      : miss && miss.id !== 'full' ? `Completa il campo «${labelOf(miss.id)}» per calcolare lo spazio.`
+      : 'Inserisci la dimensione di un backup full per calcolare lo spazio.');
+    return;
+  }
+  $('res').classList.remove('dim');
+  const R = simulate(P);
+  R.cap = R.peak.tot * (1 + P.margin);
+  last = { P, R };
+  const pk = R.peak, gfs = P.ret.mode === 'gfs';
+
+  $('hero').textContent = size(R.cap);
+  $('miniV').textContent = size(R.cap);
+  $('heroSub').innerHTML = `Picco di occupazione <b>${size(pk.tot)}</b>${P.margin > 0 ? ` più ${artPct(P.margin)} di margine` : ', senza margine'}. È capacità netta: aggiungi l'overhead di RAID e file system.`;
+  const fixed = P.issues.filter(b => 'used' in b);
+  $('warn').textContent = fixed.length ? 'Valori fuori dai limiti, corretti nel calcolo: '
+    + fixed.map(b => `${labelOf(b.id)} → ${b.id === 'ret' ? fmtDur(P.retDays) : dec(b.used)}`).join('; ') + '.' : '';
+
+  if (gfs && R.xF) $('polHint').textContent += ' Con la GFS, nei giorni GFS senza full in programma ne viene creata una.';
+  const first = 364; // 52 settimane: la simulazione dura sempre almeno un anno
+  let sum = 0;
+  for (let d = 0; d < first; d++) sum += R.fG[d] + R.iG[d];
+  let incDay = 0;
+  for (let d = 1; d < R.N; d++) if (!R.isF[d]) { incDay = R.iG[d]; break; }
+  $('fPts').textContent = int(pk.nf + pk.ni + pk.ng);
+  $('fPtsS').textContent = `il più vecchio: ${int(pk.age)} ${pk.age === 1 ? 'giorno' : 'giorni'} fa`;
+  $('fWr').textContent = size(sum / first);
+  $('fWrS').textContent = `${size(R.fG[0] + R.iG[0])} il giorno di full` + (incDay > 0 ? `, ${size(incDay)} gli altri` : '');
+  const rat = R.cap / P.S0;
+  $('fRat').textContent = nf(rat, rat < 10 ? 1 : 0) + '×';
+
+  const parts = [['Backup full', pk.f, 'full'], ['Incrementali', pk.i, 'inc'], ['Full GFS', pk.g, 'gfs'], ['Margine', R.cap - pk.tot, 'mar']];
+  $('segbar').innerHTML = parts.filter(p => p[1] > R.cap * 1e-4).map(([n, v, k]) =>
+    `<div class="${k}" style="flex:${v.toFixed(3)} 1 0;background:var(--${k})" tabindex="0" role="img" title="${n}: ${size(v)} (${pct(v / R.cap)})" aria-label="${n}: ${size(v)}, ${pct(v / R.cap)} della capacità"><span>${size(v)}</span></div>`).join('');
+  $('lgI').hidden = !(pk.i > R.cap * 1e-4);
+  $('lgG').hidden = !(pk.g > R.cap * 1e-4);
+  $('lgM').hidden = !(P.margin > 0);
+  $('clG').hidden = !gfs;
+  fitSeg();
+  draw();
+  $('tl').setAttribute('aria-label', `Occupazione dello storage nel tempo: picco di ${size(pk.tot)} al ${dayLabel(pk.t)}, capacità consigliata ${size(R.cap)}. I valori sono nella tabella più sotto.`);
+
+  renderCompare(P, R);
+  renderPlan(P, R);
+  renderDetail(P, R);
+}
+
+// Senza dati sufficienti si tolgono tutti i risultati, così nessuna sezione mostra valori di un calcolo precedente.
+function clearResults(msg) {
+  last = null;
+  geo = null;
+  hideTip();
+  $('res').classList.add('dim');
+  for (const id of ['hero', 'miniV', 'fPts', 'fWr', 'fRat']) $(id).textContent = '—';
+  for (const id of ['fPtsS', 'fWrS', 'warn', 'segbar', 'tl', 'cmp', 'plan', 'det', 'planSub', 'detSub']) $(id).textContent = '';
+  $('heroSub').textContent = msg;
+  $('tl').setAttribute('aria-label', 'Occupazione dello storage nel tempo');
+  $('cmpH').textContent = 'Spazio necessario al variare della retention';
+  $('planH').textContent = 'Occupazione nel tempo';
+  $('gfsTip').hidden = true;
+}
+
+function fitSeg() {
+  for (const el of $('segbar').children) {
+    const s = el.firstElementChild;
+    s.style.visibility = s.offsetWidth + 14 > el.clientWidth ? 'hidden' : '';
+  }
+}
+
+function draw() {
+  const svg = $('tl'), box = $('plot');
+  if (!last) return;
+  const { R } = last, W = box.clientWidth;
+  if (!W) return;
+  const H = Math.round(Math.max(240, Math.min(360, W * 0.5)));
+  const m = { l: 62, r: 12, t: 28, b: 46 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const N = R.D, n = Math.max(2, Math.min(N, Math.floor(iw / 2)));
+  const pts = [];
+  for (let b = 0; b < n; b++) {
+    const s = Math.floor(b * N / n), e = Math.max(s + 1, Math.floor((b + 1) * N / n));
+    let best = s;
+    for (let d = s + 1; d < e; d++) if (R.pre[d] > R.pre[best]) best = d;
+    pts.push(best);
+  }
+  const top0 = Math.max(R.cap, R.peak.tot) * 1.04 || 1;
+  const U = top0 >= 1e6 ? [1e6, 'PB'] : top0 >= 1000 ? [1000, 'TB'] : [1, 'GB'];
+  const st = niceStep(top0 / U[0], 4), ymaxU = Math.ceil(top0 / U[0] / st) * st, ymax = ymaxU * U[0];
+  const dp = Number.isInteger(st) ? 0 : Number.isInteger(Math.round(st * 1e6) / 1e5) ? 1 : 2;
+  const X = d => m.l + d / (N - 1) * iw, Y = v => m.t + ih - v / ymax * ih;
+  let g = '';
+  for (let k = 0; k * st <= ymaxU + 1e-9; k++) {
+    const v = k * st, y = Y(v * U[0]).toFixed(1);
+    g += `<line class="${k ? 'grid' : 'base'}" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text class="yt" x="${m.l - 8}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${k ? nf(v, dp) + ' ' + U[1] : '0'}</text>`;
+  }
+  const T = N - 1, tm = T / MONTH, ty = T / YEAR;
+  const XT = T <= 120 ? [1, T <= 42 ? 7 : T <= 84 ? 14 : 28, "giorni dall'avvio"]
+    : T <= 3 * YEAR ? [MONTH, tm <= 9 ? 1 : tm <= 18 ? 2 : 3, "mesi dall'avvio"]
+    : [YEAR, ty <= 9 ? 1 : ty <= 18 ? 2 : ty <= 45 ? 5 : 10, "anni dall'avvio"];
+  for (let k = 0; k * XT[1] * XT[0] <= T + 1e-9; k++) {
+    const x = X(k * XT[1] * XT[0]).toFixed(1);
+    g += `<line class="tk" x1="${x}" x2="${x}" y1="${m.t + ih}" y2="${m.t + ih + 5}"/><text class="xt" x="${x}" y="${m.t + ih + 20}" text-anchor="middle">${k * XT[1]}</text>`;
+  }
+  g += `<text class="xt" x="${W - m.r}" y="${H - 4}" text-anchor="end">${XT[2]}</text>`;
+  let base = pts.map(() => 0), fills = '', lines = '';
+  for (const [k, arr] of [['full', R.preF], ['inc', R.preI], ['gfs', R.preG]]) {
+    const top = pts.map((d, i) => base[i] + arr[d]);
+    if (top.some((v, i) => v > base[i])) {
+      const up = pts.map((d, i) => `${X(d).toFixed(1)},${Y(top[i]).toFixed(1)}`);
+      const dn = pts.map((d, i) => `${X(d).toFixed(1)},${Y(base[i]).toFixed(1)}`).reverse();
+      fills += `<polygon points="${up.join(' ')} ${dn.join(' ')}" style="fill:var(--${k});fill-opacity:.2"/>`;
+      lines += `<polyline points="${up.join(' ')}" style="fill:none;stroke:var(--${k});stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>`;
+    }
+    base = top;
+  }
+  const yc = Y(R.cap);
+  const ref = `<line class="ref" x1="${m.l}" x2="${W - m.r}" y1="${yc.toFixed(1)}" y2="${yc.toFixed(1)}"/><text class="reft" x="${W - m.r}" y="${(yc - 7).toFixed(1)}" text-anchor="end">Capacità consigliata ${size(R.cap)}</text>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('height', H);
+  svg.innerHTML = g + fills + ref + lines + `<line id="xh" class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" style="display:none"/>`;
+  geo = { m, iw, ih, pts, X, W, i: geo && geo.i != null ? Math.min(geo.i, pts.length - 1) : null };
+  if (!$('tip').hidden && geo.i != null) showAt(geo.i);
+}
+
+function showAt(i) {
+  if (!geo || !last) return;
+  const { R, P } = last;
+  i = Math.max(0, Math.min(geo.pts.length - 1, i));
+  geo.i = i;
+  const d = geo.pts[i], x = geo.X(d), xh = $('xh'), tip = $('tip');
+  xh.setAttribute('x1', x.toFixed(1));
+  xh.setAttribute('x2', x.toFixed(1));
+  xh.style.display = '';
+  const rows = [['Backup full', R.preF[d], 'full'], ['Incrementali', R.preI[d], 'inc']];
+  if (P.ret.mode === 'gfs') rows.push(['Full GFS', R.preG[d], 'gfs']);
+  const lbl = dayLabel(d);
+  tip.innerHTML = `<h4>${lbl[0].toUpperCase() + lbl.slice(1)}</h4><p class="tt"><b>${size(R.pre[d])}</b>occupati</p>`
+    + rows.map(([nm, v, k]) => `<p><i style="border-color:var(--${k})"></i><b>${size(v)}</b>${nm}</p>`).join('')
+    + `<p><i style="border-color:transparent"></i><b>${size(R.S[d])}</b>dati protetti</p>`;
+  tip.hidden = false;
+  const tw = tip.offsetWidth;
+  let left = x + 14;
+  if (left + tw > geo.W) left = x - 14 - tw;
+  tip.style.left = Math.max(0, left) + 'px';
+  tip.style.top = geo.m.t + 'px';
+}
+function hideTip() { $('tip').hidden = true; const xh = $('xh'); if (xh) xh.style.display = 'none'; }
+
+const PRESETS = [['30 giorni', 30, 'd'], ['6 mesi', 6, 'm'], ['1 anno', 1, 'y'], ['6 anni', 6, 'y'], ['15 anni', 15, 'y']];
+function renderCompare(P, R) {
+  const simple = P.ret.mode === 'simple';
+  const rows = PRESETS.map(([label, v, u]) => ({ label, days: toDays(v, u), gfs: false }));
+  const curDays = simple ? P.retDays : R.total;
+  if (!rows.some(r => r.days === curDays)) {
+    // se la durata arrotondata coincide con un'altra riga (52 settimane = "1 anno") si indicano i giorni
+    const label = fmtDur(curDays);
+    rows.push({ label: rows.some(r => r.label === label) ? plur(curDays, 'giorno', 'giorni') : label, days: curDays, gfs: false });
+  }
+  if (!simple) rows.push({ label: `GFS, ${fmtDur(R.total)}`, days: R.total, gfs: true });
+  for (const r of rows) {
+    r.cur = r.gfs || (simple && r.days === P.retDays);
+    r.R = r.gfs || r.cur ? R : simulate({ ...P, ret: { mode: 'simple', days: r.days } });
+    r.v = r.R.peak.tot * (1 + P.margin);
+  }
+  rows.sort((a, b) => a.days - b.days || a.gfs - b.gfs);
+  const max = Math.max(...rows.map(r => r.v));
+  $('cmp').innerHTML = rows.map(r => {
+    const k = r.R.peak;
+    return `<div class="cr${r.cur ? ' cur' : ''}"><div class="n"><b>${r.label}${r.cur ? ' · la tua' : ''}</b><span>${int(k.nf + k.ng)} full, ${plur(k.ni, 'incrementale', 'incrementali')}</span></div><div class="t"><i style="--p:${(r.v / max).toFixed(4)}"></i><em>${size(r.v)}</em></div></div>`;
+  }).join('');
+  if (simple) {
+    const L = rows[rows.length - 1];
+    $('cmpH').textContent = `${L.label[0].toUpperCase() + L.label.slice(1)} di retention richiedono ${size(L.v)} con questa policy`;
+  } else {
+    const gr = rows.find(r => r.gfs), sr = rows.find(r => !r.gfs && r.days === R.total);
+    const g = size(gr.v), s = size(sr.v), d = fmtDur(R.total);
+    // la GFS non sempre fa risparmiare: con l'incrementale perpetuo, per esempio, aggiunge full
+    $('cmpH').textContent = g === s ? `Con GFS servono ${g}, quanto per conservare tutto per ${d}`
+      : gr.v < sr.v ? `Con GFS bastano ${g}: conservare tutto per ${d} ne richiederebbe ${s}`
+      : `Questa GFS richiede ${g}: conservare tutto per ${d} ne richiederebbe solo ${s}`;
+  }
+  const tb = $('gfsTip');
+  tb.hidden = true;
+  if (simple && P.retDays > YEAR) {
+    const y = Math.ceil(P.retDays / YEAR);
+    const alt = simulate({ ...P, ret: { mode: 'gfs', short: 30, w: 8, m: 12, y } });
+    const va = alt.peak.tot * (1 + P.margin);
+    if (va < R.cap * 0.8) {
+      $('gfsTipT').innerHTML = `Per retention lunghe si usa di solito una policy GFS: tutti i punti per 30 giorni, poi 8 full settimanali, 12 mensili e ${plur(y, 'annuale', 'annuali')}. Con questi dati basterebbero <b>${size(va)}</b> invece di ${size(R.cap)}.`;
+      tb.dataset.y = y;
+      tb.hidden = false;
+    }
+  }
+}
+
+function renderPlan(P, R) {
+  const tot = R.total, span = R.D, years = Math.ceil(span / YEAR);
+  // al massimo 60 righe: oltre i 60 anni ogni riga copre più anni, così la tabella arriva sempre in fondo al grafico
+  const k = Math.ceil(years / 60);
+  const [step, unit, label] = span <= 120 ? [7, 'settimana', i => `Settimana ${i}`]
+    : span <= 2 * YEAR ? [MONTH, 'mese', i => `Mese ${i}`]
+    : k === 1 ? [YEAR, 'anno', i => `Anno ${i}`]
+    : [k * YEAR, `periodo di ${k} anni`, i => { const a = (i - 1) * k + 1, b = Math.min(i * k, years); return a === b ? `Anno ${a}` : `Anni ${a}–${b}`; }];
+  let rows = '';
+  for (let i = 1, s = 0; s < span; i++) {
+    const e = Math.min(span, Math.round(i * step));
+    let mx = 0;
+    for (let d = s; d < e; d++) if (R.pre[d] > mx) mx = R.pre[d];
+    rows += `<tr><td>${label(i)}</td><td>${size(R.S[e - 1])}</td><td>${size(mx)}</td><td>${size(mx * (1 + P.margin))}</td></tr>`;
+    s = e;
+  }
+  $('plan').innerHTML = `<thead><tr><th>Periodo</th><th>Dati protetti</th><th>Occupazione massima</th><th>Con margine</th></tr></thead><tbody>${rows}</tbody>`;
+  const hor = plur(P.horizon, 'anno', 'anni');
+  $('planH').textContent = P.g > 0 ? `Con ${artPct(P.g)} di crescita annua per ${hor} l'occupazione si stabilizza dopo circa ${fmtDur(R.G + tot)}`
+    : P.g < 0 ? `Con un calo dei dati ${artPct(-P.g, true)} all'anno per ${hor} l'occupazione scende nel tempo`
+    : `L'occupazione si stabilizza dopo circa ${fmtDur(tot)}`;
+  $('planSub').textContent = `Occupazione massima raggiunta in ogni ${unit}: sono i valori del grafico in tabella.`;
+}
+
+function renderDetail(P, R) {
+  const pk = R.peak, row = (c, a) => `<tr${c ? ` class="${c}"` : ''}>${a.map(x => `<td>${x}</td>`).join('')}</tr>`;
+  let b = row('', ['Backup full', int(pk.nf), pk.nf ? size(pk.f / pk.nf) : '—', size(pk.f)]);
+  b += row('', ['Incrementali', int(pk.ni), pk.ni ? size(pk.i / pk.ni) : '—', size(pk.i)]);
+  if (P.ret.mode === 'gfs') b += row('', ['Full GFS a lungo termine', int(pk.ng), pk.ng ? size(pk.g / pk.ng) : '—', size(pk.g)]);
+  b += row('tot', ['Occupazione di picco', '', '', size(pk.tot)]);
+  b += row('', [`Margine di sicurezza (${pct(P.margin)})`, '', '', size(R.cap - pk.tot)]);
+  b += row('cap', ['Capacità consigliata', '', '', size(R.cap)]);
+  $('det').innerHTML = `<thead><tr><th>Voce</th><th>Quantità</th><th>Dimensione media</th><th>Totale</th></tr></thead><tbody>${b}</tbody>`;
+  $('detSub').textContent = `Il picco cade al ${dayLabel(pk.t)}: il nuovo backup è già scritto e quello scaduto non è ancora cancellato.`;
+}
+
+function summary() {
+  const { P, R } = last, pk = R.peak;
+  const opt = id => ($(id).selectedOptions[0]?.text || '').toLowerCase();
+  const hrs = plur(P.H, 'ora operativa', 'ore operative');
+  const fullTxt = P.fe === 'custom' ? (P.full.n === 1 ? 'ogni giorno' : `ogni ${int(P.full.n)} giorni`) : opt('fullEvery');
+  const chgTxt = `${dec(P.chgV)}${P.chgU === '%' ? '%' : ' ' + P.chgU} ${opt('chgP')}` + (P.hourly ? ` su ${hrs}` : '');
+  const incTxt = opt('inc') + (P.runs > 1 ? ` (${int(P.runs)} al giorno${P.H < 24 ? ` in ${hrs}` : ''})` : '');
+  const retTxt = P.ret.mode === 'gfs'
+    ? `GFS: tutti i punti per ${plur(P.ret.short, 'giorno', 'giorni')}, ${plur(P.ret.w, 'full settimanale', 'full settimanali')}, ${plur(P.ret.m, 'mensile', 'mensili')}, ${plur(P.ret.y, 'annuale', 'annuali')} (complessiva ${fmtDur(R.total)})`
+    : `semplice, ${fmtDur(P.retDays)}${P.retDays >= 56 ? ` (${int(P.retDays)} giorni)` : ''}`;
+  return [
+    'Elbow Room · calcolo storage di backup',
+    `Dati da proteggere: ${size(P.S0)}` + (P.g ? `, crescita ${pct(P.g)} all'anno per ${plur(P.horizon, 'anno', 'anni')}` : ''),
+    `Variazione dei dati: ${chgTxt}` + (P.chgU === '%' || P.hourly ? ` (${size(P.cDay * P.S0)} al giorno)` : ''),
+    `Backup full: ${fullTxt}; incrementali: ${incTxt}`,
+    `Retention: ${retTxt}`,
+    `Riduzione dati ${dec(P.rho)}:1, margine di sicurezza ${pct(P.margin)}`,
+    '',
+    `Occupazione di picco: ${size(pk.tot)} (${int(pk.nf + pk.ng)} full, ${plur(pk.ni, 'incrementale', 'incrementali')})`,
+    `Capacità consigliata (netta): ${size(R.cap)}`
+  ].join('\n');
+}
+
+const KEY = 'elbow-room:v1';
+const fields = [...document.querySelectorAll('#f input, #f select')].filter(e => e.id);
+const val = e => e.type === 'radio' || e.type === 'checkbox' ? e.checked : e.value;
+const DEF = Object.fromEntries(fields.map(e => [e.id, val(e)]));
+// Ripristina i valori salvati, scartando quelli che la pagina non accetta più (opzioni rinominate, testo non numerico).
+function applyVals(o) {
+  for (const e of fields) {
+    const v = o[e.id];
+    if (e.type === 'radio' || e.type === 'checkbox') { if (v === true) e.checked = true; continue; }
+    if (typeof v !== 'string' || (e.tagName === 'SELECT' && ![...e.options].some(x => x.value === v))) continue;
+    e.value = v;
+    if (e.value !== v) e.value = DEF[e.id];
+  }
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(fields.map(e => [e.id, val(e)])))); } catch { /* storage non disponibile */ } }
+function setF(id, v) {
+  const e = $(id);
+  if (e.type === 'radio') e.checked = !!v; else e.value = v;
+  for (const x of ['input', 'change']) e.dispatchEvent(new Event(x, { bubbles: true }));
+}
+let flashT = 0;
+function flash(t) { $('flash').textContent = t; clearTimeout(flashT); flashT = setTimeout(() => { $('flash').textContent = ''; }, 4000); }
+
+const form = $('f');
+form.addEventListener('input', schedule);
+form.addEventListener('change', schedule);
+form.addEventListener('submit', e => e.preventDefault());
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  setF('ret', b.dataset.v);
+  setF('retU', b.dataset.u);
+});
+$('gfsApply').addEventListener('click', () => {
+  setF('gS', 30); setF('gW', 8); setF('gM', 12); setF('gY', $('gfsTip').dataset.y || 1); setF('rmG', true);
+  $('rmG').focus();
+});
+$('reset').addEventListener('click', () => {
+  for (const e of fields) if (e.type !== 'radio') e.value = DEF[e.id];
+  setF(DEF.rmG ? 'rmG' : 'rmS', true);
+  for (const e of fields) for (const x of ['input', 'change']) e.dispatchEvent(new Event(x, { bubbles: true }));
+  $('copyBox').hidden = true;
+  flash('Valori di esempio ripristinati');
+});
+$('copy').addEventListener('click', async () => {
+  if (!last) { flash('Completa i dati per copiare il riepilogo'); return; }
+  const txt = summary();
+  try { await navigator.clipboard.writeText(txt); $('copyBox').hidden = true; flash('Riepilogo copiato'); }
+  catch { const ta = $('copyBox'); ta.value = txt; ta.hidden = false; ta.focus(); ta.select(); flash('Copia il testo selezionato'); }
+});
+const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();
+$('print').hidden = framed;
+$('print').addEventListener('click', () => window.print());
+// in stampa "Come viene calcolato" va aperto, altrimenti il suo testo non compare
+let printOpened = [];
+addEventListener('beforeprint', () => { printOpened = [...document.querySelectorAll('details:not([open])')]; for (const d of printOpened) d.open = true; });
+addEventListener('afterprint', () => { for (const d of printOpened) d.open = false; printOpened = []; });
+
+const svg = $('tl');
+const pointAt = e => {
+  if (!geo) return;
+  const x = e.clientX - svg.getBoundingClientRect().left;
+  let bi = 0, bd = Infinity;
+  geo.pts.forEach((d, i) => { const dd = Math.abs(geo.X(d) - x); if (dd < bd) { bd = dd; bi = i; } });
+  showAt(bi);
+};
+svg.addEventListener('pointermove', pointAt);
+svg.addEventListener('pointerdown', pointAt);
+// al tocco pointerleave arriva appena si alza il dito: il tooltip resta finché non si tocca altrove
+svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
+svg.addEventListener('pointercancel', hideTip);
+document.addEventListener('pointerdown', e => { if (!svg.contains(e.target)) hideTip(); });
+svg.addEventListener('focus', () => { if (geo) showAt(geo.i != null ? geo.i : geo.pts.length - 1); });
+svg.addEventListener('blur', hideTip);
+svg.addEventListener('keydown', e => {
+  if (!geo || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault();
+  showAt((geo.i != null ? geo.i : 0) + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 10 : 1));
+});
+const chartObserver = new ResizeObserver(() => { draw(); fitSeg(); });
+chartObserver.observe($('plot'));
+
+try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o) applyVals(o); } catch { /* nessun valore salvato */ }
+render();
+}
+</script>
+</body>
+</html>
