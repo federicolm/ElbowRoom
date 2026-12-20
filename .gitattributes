@@ -1,0 +1,3 @@
+# Fine riga LF nel repository e nella copia di lavoro, anche su Windows
+* text=auto eol=lf
+*.png binary
